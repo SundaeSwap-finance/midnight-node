@@ -41,6 +41,23 @@ services:
     ports:
       - "32000:32000"
 
+  dolos:
+    container_name: dolos
+    image: ghcr.io/txpipe/dolos@sha256:55938cf7e2c66b640a0c6a228b2f5a7b56728ff21e551c915106e43a52bf9a01
+    depends_on:
+      cardano-node-1:
+        condition: service_healthy
+    volumes:
+      - ./configurations/genesis/byron/genesis.json:/shared/byron/genesis.json
+      - ./configurations/genesis/shelley/genesis.json:/shared/shelley/genesis.json
+      - ./configurations/genesis/shelley/genesis.alonzo.json:/shared/shelley/genesis.alonzo.json
+      - ./configurations/genesis/conway/genesis.conway.json:/shared/conway/genesis.conway.json
+      - ./configurations/dolos/daemon.toml:/etc/dolos/daemon.toml
+    command: ["daemon"]
+    ports:
+      - "50051:50051"
+      - "3000:3000"
+
   kupo:
     container_name: kupo
     image: ${KUPO_IMAGE}
@@ -261,6 +278,37 @@ services:
       retries: 2
     security_opt:
       - no-new-privileges:true
+
+  standalone-indexer:
+    profiles: ["withstandaloneindexer"]
+    container_name: standalone-indexer
+    platform: linux/amd64
+    image: "ghcr.io/midnight-ntwrk/indexer-standalone:3.0.0-0cc78e17"
+    restart: "no"
+    ports:
+      - "8088:8088"
+    environment:
+      RUST_LOG: "indexer_standalone=debug,chain_indexer=debug,indexer_api=debug,wallet_indexer=debug,indexer_common=debug,fastrace_opentelemetry=off,info"
+      APP__INFRA__SECRET: $APP__INFRA__SECRET
+      APP__INFRA__NODE__URL: "ws://midnight-node-1:9933"
+      APP__INFRA__API__MAX_DEPTH: 30
+      APP__INFRA__API__MAX_COMPLEXITY: 400
+    healthcheck:
+      test: [ "CMD-SHELL", "cat /var/run/indexer-standalone/running" ]
+      start_interval: "2s"
+      start_period: "30s"
+      interval: "5s"
+      timeout: "2s"
+      retries: 2
+
+  proof-server:
+    image: ghcr.io/midnight-ntwrk/proof-server:6.1.0-alpha.5
+    restart: "no"
+    ports:
+      - "6300:6300"
+    environment:
+      RUST_LOG: "trace"
+    command: ["midnight-proof-server", "--network", "undeployed"]
 
   nats:
     profiles: ["withindexer"]
